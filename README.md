@@ -1,0 +1,1 @@
+Lossless JPEG APP1 (XMP/GPano) header inspector & 1-click fixer for Insta360 X5 360° photos on Google Maps (preserves original GPS & quality). | 專為 Insta360 X5 全景照設計的 Google Maps 標頭區段健檢與一鍵無損修復工具（完整保留原始畫質與 GPS）
