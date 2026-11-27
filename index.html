@@ -1,0 +1,2582 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JPG照片 標頭區段健檢 &amp; 無損修復</title>
+  <style>
+    /* ==========================================================================
+       全域設計變數與 ACDSee 深色工作區主題 (100% 零外部依賴)
+       ========================================================================== */
+    :root {
+      --bg-app: #141417;
+      --bg-panel: #1c1c21;
+      --bg-card: #24242a;
+      --bg-card-hover: #2d2d35;
+      --bg-input: #111114;
+      --border-subtle: #2e2e36;
+      --border-strong: #454552;
+      --text-primary: #f4f4f6;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+      --accent-blue: #3b66e0;
+      --accent-blue-hover: #2f54c4;
+      --accent-blue-light: #93b4ff;
+      --insta-yellow: #ffd100;
+      --status-ok: #16a34a;
+      --status-ok-bg: rgba(22, 163, 74, 0.16);
+      --status-ok-border: #86efac;
+      --status-err: #dc2626;
+      --status-err-bg: rgba(220, 38, 38, 0.16);
+      --status-err-border: #fca5a5;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    /* 捲軸美化 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #16161a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #363640;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #4e4e5c;
+    }
+
+    /* ==========================================================================
+       主版面架構：頂部工具列 + 雙欄工作區 (左寬縮圖瀏覽 + 右側 APP1 健檢器)
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* 頂部全域工具列 */
+    .topbar {
+      height: 52px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #ffd100, #f5b800);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #111114;
+      font-weight: 900;
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      letter-spacing: -0.2px;
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(255, 209, 0, 0.35);
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .folder-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 5px;
+      padding: 4px 10px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      flex: 0 1 auto;
+      max-width: 100%;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      border-color: #636374;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent-blue);
+      border-color: #6b8ff7;
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-blue-hover);
+    }
+
+    .btn-success {
+      background: var(--status-ok);
+      border-color: #4ade80;
+      color: #fff;
+    }
+
+    .btn-success:hover:not(:disabled) {
+      background: #15803d;
+    }
+
+    .btn-teal {
+      background: #0d9488;
+      border-color: #5eead4;
+      color: #ffffff;
+    }
+
+    .btn-teal:hover:not(:disabled) {
+      background: #0f766e;
+    }
+
+    .btn-sm {
+      height: 28px;
+      padding: 0 9px;
+      font-size: 11.5px;
+    }
+
+    /* 語言切換膠囊按鈕 */
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 2px;
+      height: 34px;
+    }
+
+    .lang-btn {
+      height: 28px;
+      padding: 0 9px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .lang-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .lang-btn.active {
+      background: transparent;
+      border-color: var(--accent-blue);
+      color: #ffffff;
+    }
+
+    /* 主雙欄內容區 */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* 左側（主視窗）：縮圖網格瀏覽區 */
+    .browser-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: var(--bg-app);
+    }
+
+    /* 縮圖視窗正上方控制列 */
+    .browser-toolbar {
+      min-height: 44px;
+      background: #18181d;
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 6px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .filter-tab {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s;
+    }
+
+    .filter-tab:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .filter-tab.active {
+      background: #252b42;
+      color: #fff;
+      border-color: var(--accent-blue);
+    }
+
+    .count-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.35);
+    }
+
+    /* 縮圖尺寸控制區 (位於中央縮圖視窗正上方) */
+    .size-control-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 3px 8px;
+    }
+
+    .size-label {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-right: 2px;
+    }
+
+    .size-preset {
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .size-preset:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .size-preset.active {
+      background: var(--accent-blue);
+      color: #fff;
+    }
+
+    .size-slider {
+      width: 84px;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .size-px {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      width: 42px;
+      text-align: right;
+    }
+
+    /* 縮圖捲動網格 */
+    .grid-scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+    }
+
+    .thumb-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(var(--thumb-width, 185px), 1fr));
+      gap: 12px;
+    }
+
+    /* 單張縮圖卡片 */
+    .thumb-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .thumb-card:hover {
+      background: var(--bg-card-hover);
+      border-color: #525260;
+      transform: translateY(-1px);
+    }
+
+    .thumb-card.selected {
+      border: 2px solid var(--accent-blue);
+      box-shadow: 0 0 0 2px rgba(59, 102, 224, 0.3);
+    }
+
+    .thumb-media {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 1;
+      background: #0d0d10;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .thumb-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.2s ease;
+    }
+
+    .thumb-card:hover .thumb-media img {
+      transform: scale(1.03);
+    }
+
+    /* 縮圖左上角：矩形外輪廓 O 或 X 狀態徽章 */
+    .rect-status-badge {
+      position: absolute;
+      top: 7px;
+      left: 7px;
+      min-width: 26px;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+      z-index: 2;
+      letter-spacing: 0.5px;
+    }
+
+    .rect-status-badge.ok {
+      background: rgba(22, 163, 74, 0.95);
+      border: 1.5px solid #bbf7d0;
+    }
+
+    .rect-status-badge.err {
+      background: rgba(220, 38, 38, 0.95);
+      border: 1.5px solid #fecaca;
+    }
+
+    /* 縮圖右上角：GPS 標籤 + 360° 互動檢視 ICON 按鈕 */
+    .thumb-top-right {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      z-index: 2;
+    }
+
+    .gps-mini-badge {
+      height: 24px;
+      padding: 0 6px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      background: rgba(30, 52, 118, 0.92);
+      border: 1px solid #6b8ff7;
+      color: #dbe6ff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+    }
+
+    .gps-mini-badge.none {
+      background: rgba(24, 24, 27, 0.85);
+      border-color: #3f3f46;
+      color: #71717a;
+    }
+
+    .btn-360-icon {
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 4px;
+      background: rgba(9, 9, 11, 0.88);
+      border: 1px solid #71717a;
+      color: #f4f4f5;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+      transition: all 0.15s ease;
+    }
+
+    .btn-360-icon:hover {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue-light);
+      color: #ffffff;
+      transform: scale(1.04);
+    }
+
+    .thumb-meta {
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .thumb-name {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .thumb-sub {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    /* 空狀態歡迎引導卡 */
+    .empty-state {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .empty-card {
+      max-width: 520px;
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1px dashed var(--border-strong);
+      border-radius: 12px;
+      padding: 28px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .empty-card h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .empty-card p {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .empty-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    /* ==========================================================================
+       右側檢查器面板：獨立 APP1 (XMP) 區段健檢與無損修復
+       ========================================================================== */
+    .inspector-pane {
+      width: 400px;
+      max-width: 44vw;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .inspector-header {
+      height: 44px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 12.5px;
+      background: #18181d;
+      flex-shrink: 0;
+    }
+
+    .inspector-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .preview-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 1;
+      background: #0c0c0f;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .preview-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .preview-360-overlay {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      padding: 5px 10px;
+      border-radius: 5px;
+      background: rgba(59, 102, 224, 0.94);
+      border: 1px solid #8daaff;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    }
+
+    .preview-360-overlay:hover {
+      background: var(--accent-blue-hover);
+    }
+
+    .preview-ratio-tag {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.75);
+      border: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    /* 健檢結論橫幅 */
+    .verdict-box {
+      border-radius: 8px;
+      padding: 11px 12px;
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .verdict-box.ok {
+      background: var(--status-ok-bg);
+      border-color: rgba(74, 222, 128, 0.45);
+    }
+
+    .verdict-box.err {
+      background: var(--status-err-bg);
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+
+    .verdict-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .verdict-desc {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .section-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kv-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      padding: 3px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .kv-row:last-child {
+      border-bottom: none;
+    }
+
+    .kv-key {
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .kv-val {
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+      text-align: right;
+      word-break: break-all;
+    }
+
+    /* 二進制標頭區段表格 */
+    .seg-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .seg-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: 5px;
+      background: #1a1a1f;
+      border: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .seg-item.highlight-ok {
+      border-color: rgba(74, 222, 128, 0.4);
+      background: rgba(22, 163, 74, 0.1);
+    }
+
+    .seg-item.highlight-err {
+      border-color: rgba(248, 113, 113, 0.45);
+      background: rgba(220, 38, 38, 0.12);
+    }
+
+    .xmp-code-preview {
+      background: #111115;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 8px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #93c5fd;
+      max-height: 120px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    /* ==========================================================================
+       360° 全景互動瀏覽器 Modal (純原生 HTML5 Canvas 球面投影引擎)
+       ========================================================================== */
+    .pano-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: #050507;
+      display: none;
+      flex-direction: column;
+      user-select: none;
+    }
+
+    .pano-modal.open {
+      display: flex;
+    }
+
+    .pano-topbar {
+      height: 48px;
+      background: #121216;
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .pano-canvas-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+      background: #000;
+    }
+
+    .pano-canvas-wrap:active {
+      cursor: grabbing;
+    }
+
+    #panoCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .pano-hud {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      padding: 5px 10px;
+      border-radius: 5px;
+      background: rgba(10, 10, 14, 0.78);
+      border: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    /* Toast 提示訊息 */
+    .toast-container {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 200;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: #222229;
+      border: 1px solid var(--border-strong);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 7px;
+      font-size: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      max-width: 360px;
+    }
+
+    .toast.ok {
+      border-left: 4px solid #22c55e;
+    }
+
+    .toast.err {
+      border-left: 4px solid #ef4444;
+    }
+
+    @media (max-width: 900px) {
+      .workspace {
+        flex-direction: column;
+      }
+      .inspector-pane {
+        width: 100%;
+        max-width: 100%;
+        height: 46%;
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 頂部工具列 -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-icon" id="brandBadge">360全景</div>
+        <div class="brand-title" id="brandTitle">JPG照片 標頭區段健檢 &amp; 無損修復</div>
+        <div class="folder-pill" id="folderLabel" title="目前載入目錄">📁 尚未選擇資料夾</div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="lang-switch" title="切換介面語言 / Switch Language">
+          <button type="button" class="lang-btn active" data-lang="zh">繁中</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+        </div>
+        <button type="button" class="btn" id="btnOpenFolder">
+          📂 開啟資料夾
+        </button>
+        <button type="button" class="btn btn-teal" id="btnBatchFix" disabled>
+          🛠️ 一鍵批次修復所有 [X]
+        </button>
+        <!-- 隱藏的資料夾選擇器 (支援所有瀏覽器) -->
+        <input type="file" id="dirInput" webkitdirectory directory multiple accept="image/jpeg,.jpg,.jpeg" style="display:none" />
+      </div>
+    </header>
+
+    <!-- 雙欄主工作區 -->
+    <main class="workspace">
+      <!-- 左側：縮圖網格瀏覽器 -->
+      <section class="browser-pane">
+        <!-- 縮圖視窗正上方控制列：狀態篩選 + 縮圖大小切換 -->
+        <div class="browser-toolbar">
+          <div class="filter-group">
+            <button type="button" class="filter-tab active" data-filter="all">
+              <span id="filterAllText">全部</span> <span class="count-pill" id="countAll">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="err">
+              <span id="filterErrText">異常 [X]</span> <span class="count-pill" id="countErr" style="color:#fca5a5;">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="ok">
+              <span id="filterOkText">合格 [O]</span> <span class="count-pill" id="countOk" style="color:#86efac;">0</span>
+            </button>
+          </div>
+
+          <!-- 縮圖大小調整 (位於中央縮圖視窗正上方) -->
+          <div class="size-control-group">
+            <span class="size-label" id="sizeLabel">縮圖大小：</span>
+            <button type="button" class="size-preset" data-size="250" id="sizeLargeBtn">大</button>
+            <button type="button" class="size-preset active" data-size="185" id="sizeMedBtn">中</button>
+            <button type="button" class="size-preset" data-size="120" id="sizeSmallBtn">小</button>
+            <input type="range" class="size-slider" id="thumbSizeSlider" min="110" max="300" value="185" />
+            <span class="size-px" id="thumbSizePx">185px</span>
+          </div>
+        </div>
+
+        <!-- 縮圖展示區域 -->
+        <div class="grid-scroll-area" id="gridScrollArea">
+          <div class="empty-state" id="emptyState">
+            <div class="empty-card">
+              <div style="font-size:34px;">🌐</div>
+              <h2 id="emptyTitle">選取 Insta360 X5 全景照資料夾開始健檢</h2>
+              <p id="emptyDesc">
+                本工具會直接在您的瀏覽器本地端掃描每張 JPG 的二進制標頭結構，檢查是否具備 Google Maps 街景所需的<strong>獨立 APP1 (XMP / GPano) 區段</strong>。<br />
+                不經過任何圖片重新壓縮，100% 保留原始畫質、EXIF 與 GPS 座標。
+              </p>
+              <div class="empty-actions">
+                <button type="button" class="btn" id="btnEmptyOpenFolder">📂 選擇本機資料夾</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="thumb-grid" id="thumbGrid" style="display:none;"></div>
+        </div>
+      </section>
+
+      <!-- 右側：獨立 APP1 (XMP) 區段健檢與無損修復視窗 -->
+      <aside class="inspector-pane">
+        <div class="inspector-header">
+          <span id="inspectorHeaderTitle">🔍 獨立 APP1 (XMP) 區段健檢</span>
+          <span id="inspectorSelectedIdx" style="font-family:var(--font-mono);color:var(--text-muted);font-size:11px;">- / -</span>
+        </div>
+
+        <div class="inspector-body" id="inspectorEmpty">
+          <div id="inspectorEmptyText" style="color:var(--text-muted);text-align:center;margin-top:40px;font-size:12px;">
+            請在左側點選任一張全景照片，<br />檢視其 JPEG 二進制標頭結構與 GPS 狀態。
+          </div>
+        </div>
+
+        <div class="inspector-body" id="inspectorContent" style="display:none;">
+          <!-- 預覽與 360° 互動按鈕 -->
+          <div class="preview-box">
+            <img id="previewImg" src="" alt="預覽圖" />
+            <button type="button" class="preview-360-overlay" id="btnInspector360">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <circle cx="12" cy="12" r="9"></circle>
+                <ellipse cx="12" cy="12" rx="9" ry="3.5"></ellipse>
+                <path d="M12 3a14.5 14.5 0 0 1 0 18"></path>
+              </svg>
+              <span id="btnInspector360Text">360° 全景預覽</span>
+            </button>
+            <div class="preview-ratio-tag" id="previewRatioTag">2.00 : 1</div>
+          </div>
+
+          <!-- Google Maps 相容性結論 -->
+          <div class="verdict-box err" id="verdictBox">
+            <div class="verdict-title" id="verdictTitle">
+              <span class="rect-status-badge err" style="position:static;">X</span>
+              <span>不符合 Google Maps 360 規範</span>
+            </div>
+            <div class="verdict-desc" id="verdictDesc">
+              缺少獨立的 APP1 (XMP) GPano 區段，上傳至 Google Maps 將被誤判為一般平面照片。
+            </div>
+            <div style="margin-top:4px;display:flex;gap:8px;">
+              <button type="button" class="btn btn-success" id="btnSingleFix" style="flex:1;">
+                🛠️ 一鍵無損修復 360 (保留原 GPS)
+              </button>
+            </div>
+          </div>
+
+          <!-- 檔案與 EXIF / GPS 資訊 -->
+          <div class="section-card">
+            <div class="section-title">
+              <span id="secExifTitle">📷 原始 EXIF 與 GPS 座標狀態</span>
+              <span id="gpsStatusPill" style="font-family:var(--font-mono);color:#38bdf8;">已偵測 GPS</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key" id="lblFileName">檔案名稱</span>
+              <span class="kv-val" id="infoName">-</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key" id="lblDimSize">解析度 / 大小</span>
+              <span class="kv-val" id="infoDimSize">-</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key" id="lblCamera">相機廠牌 / 型號</span>
+              <span class="kv-val" id="infoCamera">-</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key" id="lblGps">原始 GPS 座標</span>
+              <span class="kv-val" id="infoGps">-</span>
+            </div>
+            <div id="mapLinkRow" style="display:none;text-align:right;margin-top:2px;">
+              <a id="mapLink" href="#" target="_blank" rel="noopener" style="color:#38bdf8;font-size:11px;text-decoration:none;">
+                ↗ 在 Google Maps 查看此 GPS 位置
+              </a>
+            </div>
+          </div>
+
+          <!-- JPEG 二進制標頭區段健檢 -->
+          <div class="section-card">
+            <div class="section-title">
+              <span id="secHeaderTitle">🧬 JPEG 標頭區段結構掃描</span>
+              <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);">Binary Markers</span>
+            </div>
+            <div class="seg-list" id="segmentList"></div>
+          </div>
+
+          <!-- XMP 內容檢視 -->
+          <div class="section-card">
+            <div class="section-title">
+              <span id="secXmpTitle">📄 獨立 APP1 (XMP GPano) 內容</span>
+            </div>
+            <pre class="xmp-code-preview" id="xmpPreviewBox">(尚未偵測到 XMP 區段)</pre>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 360° 互動全景檢視器 Modal (純原生 HTML5 Canvas 球面投影) -->
+  <div class="pano-modal" id="panoModal">
+    <div class="pano-topbar">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+        <span class="rect-status-badge ok" id="panoBadge" style="position:static;">O</span>
+        <div style="min-width:0;">
+          <div id="panoTitle" style="font-family:var(--font-mono);font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">-</div>
+          <div id="panoSub" style="font-size:11px;color:var(--text-secondary);">拖曳滑鼠環視 360° • 滾輪縮放視角 • 左右鍵切換照片</div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <button type="button" class="btn btn-sm" id="btnPanoPrev">‹ 上一張</button>
+        <button type="button" class="btn btn-sm" id="btnPanoNext">下一張 ›</button>
+        <button type="button" class="btn btn-sm" id="btnPanoAuto">自動旋轉：關</button>
+        <button type="button" class="btn btn-sm" id="btnPanoReset">重設視角</button>
+        <button type="button" class="btn btn-sm" id="btnPanoClose" style="background:#dc2626;border-color:#fca5a5;color:#fff;">關閉 (ESC)</button>
+      </div>
+    </div>
+
+    <div class="pano-canvas-wrap" id="panoCanvasWrap">
+      <canvas id="panoCanvas"></canvas>
+      <div class="pano-hud" id="panoHud">FOV: 75° | 水平: 0° | 俯仰: 0°</div>
+    </div>
+  </div>
+
+  <!-- Toast 通知容器 -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    /**
+     * ============================================================================
+     * Insta360 X5 全景照 Google Maps 標頭健檢 & 二進制無損修復核心程式
+     * 100% 純原生 JavaScript，無任何外部依賴
+     * ============================================================================
+     */
+    (function () {
+      'use strict';
+
+      // 應用程式全域狀態
+      const state = {
+        files: [],           // { id, name, size, buffer, thumbUrl, fileHandle, analysis }
+        selectedId: null,
+        filter: 'all',       // 'all' | 'err' | 'ok'
+        thumbWidth: 185,
+        dirHandle: null,
+        lang: 'zh',          // 'zh' | 'en'
+        currentFolderPath: ''
+      };
+
+      // 多國語系字典 (繁體中文 / English)
+      const I18N = {
+        zh: {
+          docTitle: 'JPG照片 標頭區段健檢 & 無損修復',
+          brandBadge: '360全景',
+          brandTitle: 'JPG照片 標頭區段健檢 & 無損修復',
+          noFolder: '📁 尚未選擇資料夾',
+          noFolderTitle: '目前載入目錄',
+          selectedLocalFolder: '已選取本機資料夾',
+          subDirsCount: (n) => `(含 ${n} 個子目錄)`,
+          folderPathHint: (p) => `目前資料夾路徑：${p}（註：基於瀏覽器隱私安全限制，網頁無法讀取磁碟機代號與上層系統目錄）`,
+          btnOpenFolder: '📂 開啟資料夾',
+          btnBatchFix: '🛠️ 一鍵批次修復所有 [X]',
+          filterAll: '全部',
+          filterErr: '異常 [X]',
+          filterOk: '合格 [O]',
+          sizeLabel: '縮圖大小：',
+          sizeL: '大',
+          sizeM: '中',
+          sizeS: '小',
+          emptyTitle: '選取 Insta360 X5 全景照資料夾開始健檢',
+          emptyDesc: '本工具會直接在您的瀏覽器本地端掃描每張 JPG 的二進制標頭結構，檢查是否具備 Google Maps 街景所需的<strong>獨立 APP1 (XMP / GPano) 區段</strong>。<br />不經過任何圖片重新壓縮，100% 保留原始畫質、EXIF 與 GPS 座標。',
+          btnEmptyOpenFolder: '📂 選擇本機資料夾',
+          emptyFilterMsg: '目前篩選條件下沒有符合的照片。',
+          inspectorHeader: '🔍 獨立 APP1 (XMP) 區段健檢',
+          inspectorEmpty: '請在左側點選任一張全景照片，<br />檢視其 JPEG 二進制標頭結構與 GPS 狀態。',
+          btn360View: '360° 全景預覽',
+          badgeOkTitle: '符合 Google Maps 360 規範',
+          badgeErrTitle: '缺少獨立 APP1 (XMP) 區段',
+          gpsDetectedTitle: '已包含原始 GPS 座標',
+          noGpsTitle: '無 GPS 座標',
+          btn360CardTitle: '開啟 360° 互動全景瀏覽',
+          verdictOkTitle: '符合 Google Maps 360 全景規範',
+          verdictOkDesc: '已具備獨立標準 APP1 (XMP GPano:ProjectionType="equirectangular") 區段，可直接上傳至 Google Maps 辨識為 360° 街景相片。',
+          btnSingleFixDone: '✅ 已符合 360 規範（無需修復）',
+          verdictErrTitle: '不符合 Google Maps 360 規範',
+          verdictErrDesc: '缺少獨立 APP1 (XMP) GPano 區段，Google Maps 會將此照誤判為一般平面照片。點擊下方按鈕可無損補齊標頭並完整保留原 GPS。',
+          btnSingleFix: '🛠️ 一鍵無損修復 360 (保留原 GPS)',
+          secExifTitle: '📷 原始 EXIF 與 GPS 座標狀態',
+          gpsKeepPill: '✓ 已保留 GPS',
+          gpsNonePill: '無 GPS 標籤',
+          lblFileName: '檔案名稱',
+          lblDimSize: '解析度 / 大小',
+          lblCamera: '相機廠牌 / 型號',
+          lblGps: '原始 GPS 座標',
+          camFallback: '未標示 (Insta360 X5)',
+          gpsNoneText: 'EXIF 中未包含 GPS 座標',
+          mapLinkText: '↗ 在 Google Maps 查看此 GPS 位置',
+          secHeaderTitle: '🧬 JPEG 標頭區段結構掃描',
+          secXmpTitle: '📄 獨立 APP1 (XMP GPano) 內容',
+          xmpEmptyText: '(此檔案目前沒有獨立 APP1 XMP 區段)',
+          panoSub: '拖曳滑鼠環視 360° • 滾輪縮放視角 • 左右鍵切換照片',
+          btnPanoPrev: '‹ 上一張',
+          btnPanoNext: '下一張 ›',
+          btnPanoAutoOn: '自動旋轉：開',
+          btnPanoAutoOff: '自動旋轉：關',
+          btnPanoReset: '重設視角',
+          btnPanoClose: '關閉 (ESC)',
+          panoHud: (fov, yaw, pitch) => `FOV: ${fov}° | 水平: ${yaw}° | 俯仰: ${pitch}°`,
+          toastNoJpg: '所選資料夾內未找到 JPG 照片',
+          toastEmptyFolder: '資料夾內沒有 JPG 檔案',
+          toastLoaded: (total, err) => `已載入 ${total} 張 JPG（異常 [X]：${err} 張）`,
+          toastFixedDirect: (name) => `已無損覆寫原檔並保留 GPS：${name}`,
+          toastFixedDownload: (name) => `已無損修復並下載 (保留原 GPS)：${name}`,
+          toastFixErr: (msg) => `修復失敗：${msg}`,
+          toastBatchDone: (ok, total) => `批次無損修復完成：共處理 ${ok} / ${total} 張全景照（原 GPS 完整保留）`,
+          segInvalidJpeg: '非標準 JPEG 檔案 (缺少 0xFFD8 SOI)',
+          segJFIF: 'APP0 (JFIF 標頭)',
+          segAPP0: 'APP0 區段',
+          segExif: 'APP1 (EXIF 相機與 GPS 資訊)',
+          segXmpOk: 'APP1 (獨立 XMP / GPano 360° 區段)',
+          segXmpNoGPano: 'APP1 (XMP 區段 - 缺少 GPano:ProjectionType)',
+          segApp1Custom: (h) => `APP1 (自訂/私有資料: ${h || 'Binary'})`,
+          segSOF: (w, h) => `SOF (${w} × ${h} px)`,
+          segDQT: 'DQT (量化表)',
+          segDHT: 'DHT (霍夫曼編碼表)',
+          segCOM: 'COM (JPEG 註解)',
+          segMissingXmp: '【缺失】獨立 APP1 (XMP GPano:ProjectionType="equirectangular")',
+          xmpMaxErr: 'XMP 區段超過 64KB 上限'
+        },
+        en: {
+          docTitle: 'Insta360 X5 360° Header Inspector & Lossless Fixer',
+          brandBadge: '360 PANO',
+          brandTitle: 'Insta360 X5 360° Header Inspector & Lossless Fixer',
+          noFolder: '📁 No Folder Selected',
+          noFolderTitle: 'Current Working Directory',
+          selectedLocalFolder: 'Selected Local Folder',
+          subDirsCount: (n) => `(includes ${n} subfolders)`,
+          folderPathHint: (p) => `Folder path: ${p} (Note: Due to browser security sandbox, drive letters & parent system paths are hidden)`,
+          btnOpenFolder: '📂 Open Folder',
+          btnBatchFix: '🛠️ Batch Fix All [X]',
+          filterAll: 'All',
+          filterErr: 'Invalid [X]',
+          filterOk: 'Valid [O]',
+          sizeLabel: 'Thumbnails:',
+          sizeL: 'L',
+          sizeM: 'M',
+          sizeS: 'S',
+          emptyTitle: 'Select an Insta360 X5 Panorama Folder to Inspect',
+          emptyDesc: 'Scans binary JPEG header markers locally in your browser to verify the <strong>standalone APP1 (XMP / GPano) segment</strong> required by Google Maps Street View.<br />Zero re-encoding — 100% lossless image quality, EXIF, and GPS preservation.',
+          btnEmptyOpenFolder: '📂 Select Local Folder',
+          emptyFilterMsg: 'No photos match the current filter.',
+          inspectorHeader: '🔍 Standalone APP1 (XMP) Inspector',
+          inspectorEmpty: 'Select any panorama on the left to inspect<br />its binary JPEG header structure & GPS metadata.',
+          btn360View: '360° Interactive View',
+          badgeOkTitle: 'Compliant with Google Maps 360° Spec',
+          badgeErrTitle: 'Missing Standalone APP1 (XMP) Segment',
+          gpsDetectedTitle: 'Original GPS Coordinates Present',
+          noGpsTitle: 'No GPS Metadata',
+          btn360CardTitle: 'Open 360° Interactive Panorama Viewer',
+          verdictOkTitle: 'Google Maps 360° Compliant',
+          verdictOkDesc: 'Contains a valid standalone APP1 (XMP GPano:ProjectionType="equirectangular") segment. Ready to upload to Google Maps as a 360° photo.',
+          btnSingleFixDone: '✅ Already 360° Compliant (No Fix Needed)',
+          verdictErrTitle: 'Non-Compliant with Google Maps 360°',
+          verdictErrDesc: 'Missing standalone APP1 (XMP) GPano segment. Google Maps will treat this as a flat 2D photo. Click below to inject XMP losslessly while keeping original GPS.',
+          btnSingleFix: '🛠️ Lossless 360° Fix (Keep Original GPS)',
+          secExifTitle: '📷 Original EXIF & GPS Status',
+          gpsKeepPill: '✓ GPS Preserved',
+          gpsNonePill: 'No GPS Tag',
+          lblFileName: 'File Name',
+          lblDimSize: 'Resolution / Size',
+          lblCamera: 'Camera Make / Model',
+          lblGps: 'Original GPS',
+          camFallback: 'Unspecified (Insta360 X5)',
+          gpsNoneText: 'No GPS coordinates found in EXIF',
+          mapLinkText: '↗ View GPS Location on Google Maps',
+          secHeaderTitle: '🧬 JPEG Binary Header Segments',
+          secXmpTitle: '📄 Standalone APP1 (XMP GPano) Payload',
+          xmpEmptyText: '(No standalone APP1 XMP segment detected in this file)',
+          panoSub: 'Drag to look around 360° • Scroll to zoom • Left/Right keys to switch photos',
+          btnPanoPrev: '‹ Prev',
+          btnPanoNext: 'Next ›',
+          btnPanoAutoOn: 'Auto Rotate: ON',
+          btnPanoAutoOff: 'Auto Rotate: OFF',
+          btnPanoReset: 'Reset View',
+          btnPanoClose: 'Close (ESC)',
+          panoHud: (fov, yaw, pitch) => `FOV: ${fov}° | Yaw: ${yaw}° | Pitch: ${pitch}°`,
+          toastNoJpg: 'No JPG photos found in the selected folder',
+          toastEmptyFolder: 'No JPG files in folder',
+          toastLoaded: (total, err) => `Loaded ${total} JPGs (Invalid [X]: ${err})`,
+          toastFixedDirect: (name) => `Overwritten losslessly with GPS preserved: ${name}`,
+          toastFixedDownload: (name) => `Fixed losslessly & downloaded (GPS kept): ${name}`,
+          toastFixErr: (msg) => `Fix failed: ${msg}`,
+          toastBatchDone: (ok, total) => `Batch lossless fix complete: ${ok} / ${total} panoramas fixed (GPS preserved)`,
+          segInvalidJpeg: 'Invalid JPEG file (missing 0xFFD8 SOI)',
+          segJFIF: 'APP0 (JFIF Header)',
+          segAPP0: 'APP0 Segment',
+          segExif: 'APP1 (EXIF Camera & GPS Metadata)',
+          segXmpOk: 'APP1 (Standalone XMP / GPano 360° Segment)',
+          segXmpNoGPano: 'APP1 (XMP Segment - Missing GPano:ProjectionType)',
+          segApp1Custom: (h) => `APP1 (Custom/Proprietary: ${h || 'Binary'})`,
+          segSOF: (w, h) => `SOF (${w} × ${h} px)`,
+          segDQT: 'DQT (Quantization Table)',
+          segDHT: 'DHT (Huffman Table)',
+          segCOM: 'COM (JPEG Comment)',
+          segMissingXmp: '[MISSING] Standalone APP1 (XMP GPano:ProjectionType="equirectangular")',
+          xmpMaxErr: 'XMP segment exceeds 64KB limit'
+        }
+      };
+
+      function t(key, ...args) {
+        const dict = I18N[state.lang] || I18N.zh;
+        const val = dict[key];
+        return typeof val === 'function' ? val(...args) : val;
+      }
+
+      // 快取 DOM 參照
+      const dom = {};
+
+      function cacheDom() {
+        dom.brandBadge = document.getElementById('brandBadge');
+        dom.brandTitle = document.getElementById('brandTitle');
+        dom.folderLabel = document.getElementById('folderLabel');
+        dom.langBtns = document.querySelectorAll('.lang-btn');
+        dom.btnOpenFolder = document.getElementById('btnOpenFolder');
+        dom.btnEmptyOpenFolder = document.getElementById('btnEmptyOpenFolder');
+        dom.btnBatchFix = document.getElementById('btnBatchFix');
+        dom.dirInput = document.getElementById('dirInput');
+
+        dom.filterAllText = document.getElementById('filterAllText');
+        dom.filterErrText = document.getElementById('filterErrText');
+        dom.filterOkText = document.getElementById('filterOkText');
+        dom.countAll = document.getElementById('countAll');
+        dom.countErr = document.getElementById('countErr');
+        dom.countOk = document.getElementById('countOk');
+        dom.filterTabs = document.querySelectorAll('.filter-tab');
+
+        dom.sizeLabel = document.getElementById('sizeLabel');
+        dom.sizeLargeBtn = document.getElementById('sizeLargeBtn');
+        dom.sizeMedBtn = document.getElementById('sizeMedBtn');
+        dom.sizeSmallBtn = document.getElementById('sizeSmallBtn');
+        dom.sizePresets = document.querySelectorAll('.size-preset');
+        dom.thumbSizeSlider = document.getElementById('thumbSizeSlider');
+        dom.thumbSizePx = document.getElementById('thumbSizePx');
+
+        dom.emptyState = document.getElementById('emptyState');
+        dom.emptyTitle = document.getElementById('emptyTitle');
+        dom.emptyDesc = document.getElementById('emptyDesc');
+        dom.thumbGrid = document.getElementById('thumbGrid');
+
+        dom.inspectorHeaderTitle = document.getElementById('inspectorHeaderTitle');
+        dom.inspectorSelectedIdx = document.getElementById('inspectorSelectedIdx');
+        dom.inspectorEmpty = document.getElementById('inspectorEmpty');
+        dom.inspectorEmptyText = document.getElementById('inspectorEmptyText');
+        dom.inspectorContent = document.getElementById('inspectorContent');
+        dom.previewImg = document.getElementById('previewImg');
+        dom.btnInspector360 = document.getElementById('btnInspector360');
+        dom.btnInspector360Text = document.getElementById('btnInspector360Text');
+        dom.previewRatioTag = document.getElementById('previewRatioTag');
+
+        dom.verdictBox = document.getElementById('verdictBox');
+        dom.verdictTitle = document.getElementById('verdictTitle');
+        dom.verdictDesc = document.getElementById('verdictDesc');
+        dom.btnSingleFix = document.getElementById('btnSingleFix');
+
+        dom.secExifTitle = document.getElementById('secExifTitle');
+        dom.gpsStatusPill = document.getElementById('gpsStatusPill');
+        dom.lblFileName = document.getElementById('lblFileName');
+        dom.lblDimSize = document.getElementById('lblDimSize');
+        dom.lblCamera = document.getElementById('lblCamera');
+        dom.lblGps = document.getElementById('lblGps');
+        dom.infoName = document.getElementById('infoName');
+        dom.infoDimSize = document.getElementById('infoDimSize');
+        dom.infoCamera = document.getElementById('infoCamera');
+        dom.infoGps = document.getElementById('infoGps');
+        dom.mapLinkRow = document.getElementById('mapLinkRow');
+        dom.mapLink = document.getElementById('mapLink');
+
+        dom.secHeaderTitle = document.getElementById('secHeaderTitle');
+        dom.segmentList = document.getElementById('segmentList');
+        dom.secXmpTitle = document.getElementById('secXmpTitle');
+        dom.xmpPreviewBox = document.getElementById('xmpPreviewBox');
+
+        dom.panoModal = document.getElementById('panoModal');
+        dom.panoBadge = document.getElementById('panoBadge');
+        dom.panoTitle = document.getElementById('panoTitle');
+        dom.panoSub = document.getElementById('panoSub');
+        dom.panoCanvasWrap = document.getElementById('panoCanvasWrap');
+        dom.panoCanvas = document.getElementById('panoCanvas');
+        dom.panoHud = document.getElementById('panoHud');
+        dom.btnPanoPrev = document.getElementById('btnPanoPrev');
+        dom.btnPanoNext = document.getElementById('btnPanoNext');
+        dom.btnPanoAuto = document.getElementById('btnPanoAuto');
+        dom.btnPanoReset = document.getElementById('btnPanoReset');
+        dom.btnPanoClose = document.getElementById('btnPanoClose');
+
+        dom.toastContainer = document.getElementById('toastContainer');
+      }
+
+      // 套用介面語言
+      function setLanguage(lang) {
+        state.lang = lang === 'en' ? 'en' : 'zh';
+        document.documentElement.lang = state.lang === 'en' ? 'en' : 'zh-TW';
+        document.title = t('docTitle');
+
+        dom.langBtns.forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.lang === state.lang);
+        });
+
+        dom.brandBadge.textContent = t('brandBadge');
+        dom.brandTitle.textContent = t('brandTitle');
+        if (!state.currentFolderPath) {
+          dom.folderLabel.textContent = t('noFolder');
+          dom.folderLabel.title = t('noFolderTitle');
+        } else {
+          dom.folderLabel.textContent = `📁 ${state.currentFolderPath}`;
+          dom.folderLabel.title = t('folderPathHint', state.currentFolderPath);
+        }
+
+        dom.btnOpenFolder.textContent = t('btnOpenFolder');
+        dom.btnBatchFix.textContent = t('btnBatchFix');
+        dom.filterAllText.textContent = t('filterAll');
+        dom.filterErrText.textContent = t('filterErr');
+        dom.filterOkText.textContent = t('filterOk');
+
+        dom.sizeLabel.textContent = t('sizeLabel');
+        dom.sizeLargeBtn.textContent = t('sizeL');
+        dom.sizeMedBtn.textContent = t('sizeM');
+        dom.sizeSmallBtn.textContent = t('sizeS');
+
+        dom.emptyTitle.textContent = t('emptyTitle');
+        dom.emptyDesc.innerHTML = t('emptyDesc');
+        dom.btnEmptyOpenFolder.textContent = t('btnEmptyOpenFolder');
+
+        dom.inspectorHeaderTitle.textContent = t('inspectorHeader');
+        dom.inspectorEmptyText.innerHTML = t('inspectorEmpty');
+        dom.btnInspector360Text.textContent = t('btn360View');
+
+        dom.secExifTitle.textContent = t('secExifTitle');
+        dom.lblFileName.textContent = t('lblFileName');
+        dom.lblDimSize.textContent = t('lblDimSize');
+        dom.lblCamera.textContent = t('lblCamera');
+        dom.lblGps.textContent = t('lblGps');
+        dom.mapLink.textContent = t('mapLinkText');
+        dom.secHeaderTitle.textContent = t('secHeaderTitle');
+        dom.secXmpTitle.textContent = t('secXmpTitle');
+
+        dom.panoSub.textContent = t('panoSub');
+        dom.btnPanoPrev.textContent = t('btnPanoPrev');
+        dom.btnPanoNext.textContent = t('btnPanoNext');
+        dom.btnPanoAuto.textContent = pano.autoRotate ? t('btnPanoAutoOn') : t('btnPanoAutoOff');
+        dom.btnPanoReset.textContent = t('btnPanoReset');
+        dom.btnPanoClose.textContent = t('btnPanoClose');
+
+        // 重新解析已載入檔案的區段名稱並重繪 UI
+        state.files.forEach(item => {
+          item.analysis = analyzeJpegBuffer(item.buffer);
+        });
+        refreshAllUI();
+        if (pano.isOpen) {
+          renderPanoFrame();
+        }
+      }
+
+      // 輔助工具函式：ASCII / UTF-8 編解碼、位元組格式化與 Toast 提示
+      function readAscii(bytes, offset, maxLen) {
+        let out = '';
+        const end = Math.min(bytes.length, offset + maxLen);
+        for (let i = offset; i < end; i++) {
+          const c = bytes[i];
+          if (c === 0) break;
+          if (c >= 32 && c <= 126) out += String.fromCharCode(c);
+        }
+        return out;
+      }
+
+      function decodeUtf8(uint8Arr) {
+        try {
+          return new TextDecoder('utf-8', { fatal: false }).decode(uint8Arr);
+        } catch (e) {
+          let s = '';
+          for (let i = 0; i < uint8Arr.length; i++) {
+            s += String.fromCharCode(uint8Arr[i]);
+          }
+          return s;
+        }
+      }
+
+      function encodeUtf8(str) {
+        return new TextEncoder().encode(str);
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+        return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+      }
+
+      function showToast(message, type = 'ok') {
+        if (!dom.toastContainer) return;
+        const el = document.createElement('div');
+        el.className = `toast ${type}`;
+        el.textContent = message;
+        dom.toastContainer.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 3400);
+      }
+
+      // ========================================================================
+      // 2. JPEG 二進制標頭區段掃描器 & EXIF / GPS 解析引擎
+      // ========================================================================
+      const XMP_HEADER = 'http://ns.adobe.com/xap/1.0/\0';
+      const EXIF_HEADER = 'Exif\0\0';
+
+      function analyzeJpegBuffer(arrayBuffer) {
+        const bytes = new Uint8Array(arrayBuffer);
+        const view = new DataView(arrayBuffer);
+        const segments = [];
+
+        let isValidJpeg = bytes.length >= 4 && bytes[0] === 0xFF && bytes[1] === 0xD8;
+        let width = 0;
+        let height = 0;
+        let hasExif = false;
+        let exifInsertOffset = 2; // 預設緊接在 0xFFD8 SOI 之後
+        let hasStandardXmp = false;
+        let hasEquirectangular = false;
+        let xmpText = '';
+        let exifInfo = { make: '', model: '', gps: null };
+
+        if (!isValidJpeg) {
+          return {
+            isValidJpeg: false,
+            isCompliant: false,
+            width: 0,
+            height: 0,
+            segments: [{ marker: 'ERR', name: t('segInvalidJpeg'), offset: 0, length: bytes.length, status: 'err' }],
+            hasExif: false,
+            hasStandardXmp: false,
+            hasEquirectangular: false,
+            xmpText: '',
+            exifInfo,
+            exifInsertOffset: 2
+          };
+        }
+
+        segments.push({
+          marker: '0xFFD8',
+          name: 'SOI (Start of Image)',
+          offset: 0,
+          length: 2,
+          status: 'neutral'
+        });
+
+        let pos = 2;
+        while (pos < bytes.length - 1) {
+          if (bytes[pos] !== 0xFF) {
+            pos++;
+            continue;
+          }
+          // 跳過連續 0xFF 填充
+          while (pos < bytes.length && bytes[pos] === 0xFF) {
+            pos++;
+          }
+          if (pos >= bytes.length) break;
+
+          const markerByte = bytes[pos];
+          const markerOffset = pos - 1;
+          pos++;
+
+          // 獨立無長度標記 (RST0-7, TEM)
+          if (markerByte === 0x01 || (markerByte >= 0xD0 && markerByte <= 0xD7)) {
+            continue;
+          }
+
+          // EOI
+          if (markerByte === 0xD9) {
+            segments.push({
+              marker: '0xFFD9',
+              name: 'EOI (End of Image)',
+              offset: markerOffset,
+              length: 2,
+              status: 'neutral'
+            });
+            break;
+          }
+
+          // SOS (Start of Scan - 進入壓縮影像主體，標頭區段到此為止)
+          if (markerByte === 0xDA) {
+            segments.push({
+              marker: '0xFFDA',
+              name: 'SOS (壓縮影像資料流起點)',
+              offset: markerOffset,
+              length: bytes.length - markerOffset,
+              status: 'neutral'
+            });
+            break;
+          }
+
+          if (pos + 2 > bytes.length) break;
+          const segLen = view.getUint16(pos, false); // Big-endian，包含這 2 bytes 長度欄位
+          const payloadStart = pos + 2;
+          const payloadLen = segLen - 2;
+          const nextPos = pos + segLen;
+
+          if (segLen < 2 || nextPos > bytes.length) {
+            break;
+          }
+
+          const markerHex = '0xFF' + markerByte.toString(16).toUpperCase().padStart(2, '0');
+          let segName = `Marker ${markerHex}`;
+          let status = 'neutral';
+
+          // APP0 (JFIF)
+          if (markerByte === 0xE0) {
+            const id = readAscii(bytes, payloadStart, 5);
+            segName = id === 'JFIF' ? t('segJFIF') : t('segAPP0');
+            if (!hasExif) exifInsertOffset = nextPos;
+          }
+          // APP1 (EXIF 或 XMP)
+          else if (markerByte === 0xE1) {
+            const head6 = readAscii(bytes, payloadStart, 6);
+            const head29 = readAscii(bytes, payloadStart, 29);
+
+            if (head6 === 'Exif') {
+              hasExif = true;
+              exifInsertOffset = nextPos; // 標準做法：獨立 APP1 (XMP) 緊接在 APP1 (EXIF) 之後
+              segName = t('segExif');
+              status = 'ok';
+              exifInfo = parseExifBlock(bytes, payloadStart + 6, payloadLen - 6);
+            } else if (head29.startsWith('http://ns.adobe.com/xap/1.0/')) {
+              const xmlBytes = bytes.subarray(payloadStart + 29, nextPos);
+              const xmlStr = decodeUtf8(xmlBytes);
+              const isGPano = /GPano:ProjectionType\s*=\s*["']equirectangular["']/i.test(xmlStr) ||
+                              /<GPano:ProjectionType>\s*equirectangular\s*<\/GPano:ProjectionType>/i.test(xmlStr);
+
+              if (isGPano) {
+                hasStandardXmp = true;
+                hasEquirectangular = true;
+                xmpText = xmlStr.trim();
+                segName = t('segXmpOk');
+                status = 'ok';
+              } else {
+                segName = t('segXmpNoGPano');
+                status = 'err';
+                if (!xmpText) xmpText = xmlStr.trim();
+              }
+            } else {
+              segName = t('segApp1Custom', head29.slice(0, 18));
+            }
+          }
+          // APP2 ~ APP15
+          else if (markerByte >= 0xE2 && markerByte <= 0xEF) {
+            const appNum = markerByte - 0xE0;
+            const tag = readAscii(bytes, payloadStart, 12);
+            segName = `APP${appNum} (${tag || 'Vendor Data'})`;
+          }
+          // SOF0 / SOF1 / SOF2 (取得真實像素寬高)
+          else if (markerByte === 0xC0 || markerByte === 0xC1 || markerByte === 0xC2) {
+            if (payloadLen >= 5) {
+              height = view.getUint16(payloadStart + 1, false);
+              width = view.getUint16(payloadStart + 3, false);
+            }
+            segName = t('segSOF', width, height);
+          }
+          // DQT / DHT / DRI / COM
+          else if (markerByte === 0xDB) {
+            segName = t('segDQT');
+          } else if (markerByte === 0xC4) {
+            segName = t('segDHT');
+          } else if (markerByte === 0xFE) {
+            segName = t('segCOM');
+          }
+
+          segments.push({
+            marker: markerHex,
+            name: segName,
+            offset: markerOffset,
+            length: segLen + 2,
+            status
+          });
+
+          pos = nextPos;
+        }
+
+        // 若未偵測到獨立 APP1 (XMP)，在區段清單明確標記缺失項
+        if (!hasStandardXmp) {
+          segments.splice(Math.min(2, segments.length), 0, {
+            marker: '0xFFE1',
+            name: t('segMissingXmp'),
+            offset: exifInsertOffset,
+            length: 0,
+            status: 'err'
+          });
+        }
+
+        // Google Maps 全景判定：必須具備獨立標準 APP1 (XMP) + equirectangular 標籤
+        const isCompliant = hasStandardXmp && hasEquirectangular;
+
+        return {
+          isValidJpeg: true,
+          isCompliant,
+          width,
+          height,
+          segments,
+          hasExif,
+          hasStandardXmp,
+          hasEquirectangular,
+          xmpText,
+          exifInfo,
+          exifInsertOffset
+        };
+      }
+
+      // ========================================================================
+      // 2.1 輕量級 TIFF/EXIF 與 GPS 座標解析器 (不依賴外部套件)
+      // ========================================================================
+      function parseExifBlock(bytes, tiffStart, tiffLen) {
+        const result = { make: '', model: '', gps: null };
+        if (tiffLen < 8 || tiffStart + tiffLen > bytes.length) return result;
+
+        const view = new DataView(bytes.buffer, bytes.byteOffset + tiffStart, tiffLen);
+        const endianMark = view.getUint16(0, false);
+        const littleEndian = endianMark === 0x4949; // 'II'
+        if (!littleEndian && endianMark !== 0x4D4D) return result;
+
+        if (view.getUint16(2, littleEndian) !== 0x002A) return result;
+        const ifd0Offset = view.getUint32(4, littleEndian);
+
+        function readIfdEntries(offset) {
+          const entries = {};
+          if (offset + 2 > tiffLen) return entries;
+          const count = view.getUint16(offset, littleEndian);
+          for (let i = 0; i < count; i++) {
+            const entryPos = offset + 2 + i * 12;
+            if (entryPos + 12 > tiffLen) break;
+            const tag = view.getUint16(entryPos, littleEndian);
+            const type = view.getUint16(entryPos + 2, littleEndian);
+            const num = view.getUint32(entryPos + 4, littleEndian);
+            const valOffsetField = entryPos + 8;
+            entries[tag] = { type, num, valOffsetField };
+          }
+          return entries;
+        }
+
+        function getAsciiValue(entry) {
+          if (!entry || entry.type !== 2 || entry.num === 0) return '';
+          const dataOffset = entry.num <= 4 ? entry.valOffsetField : view.getUint32(entry.valOffsetField, littleEndian);
+          if (dataOffset + entry.num > tiffLen) return '';
+          let s = '';
+          for (let i = 0; i < entry.num; i++) {
+            const c = view.getUint8(dataOffset + i);
+            if (c === 0) break;
+            s += String.fromCharCode(c);
+          }
+          return s.trim();
+        }
+
+        function getShortOrLong(entry) {
+          if (!entry) return 0;
+          if (entry.type === 3) return view.getUint16(entry.valOffsetField, littleEndian);
+          if (entry.type === 4) return view.getUint32(entry.valOffsetField, littleEndian);
+          return 0;
+        }
+
+        function getRationals(entry) {
+          if (!entry || (entry.type !== 5 && entry.type !== 10)) return [];
+          const dataOffset = view.getUint32(entry.valOffsetField, littleEndian);
+          const out = [];
+          for (let i = 0; i < entry.num; i++) {
+            const p = dataOffset + i * 8;
+            if (p + 8 > tiffLen) break;
+            const num = entry.type === 10 ? view.getInt32(p, littleEndian) : view.getUint32(p, littleEndian);
+            const den = entry.type === 10 ? view.getInt32(p + 4, littleEndian) : view.getUint32(p + 4, littleEndian);
+            out.push(den === 0 ? 0 : num / den);
+          }
+          return out;
+        }
+
+        const ifd0 = readIfdEntries(ifd0Offset);
+        result.make = getAsciiValue(ifd0[0x010F]);
+        result.model = getAsciiValue(ifd0[0x0110]);
+
+        const gpsIfdPointer = getShortOrLong(ifd0[0x8825]);
+        if (gpsIfdPointer > 0 && gpsIfdPointer < tiffLen) {
+          const gpsIfd = readIfdEntries(gpsIfdPointer);
+          const latRef = getAsciiValue(gpsIfd[0x0001]); // 'N' or 'S'
+          const latArr = getRationals(gpsIfd[0x0002]);
+          const lonRef = getAsciiValue(gpsIfd[0x0003]); // 'E' or 'W'
+          const lonArr = getRationals(gpsIfd[0x0004]);
+          const altArr = getRationals(gpsIfd[0x0006]);
+
+          if (latArr.length >= 3 && lonArr.length >= 3) {
+            let lat = latArr[0] + latArr[1] / 60 + latArr[2] / 3600;
+            let lon = lonArr[0] + lonArr[1] / 60 + lonArr[2] / 3600;
+            if (latRef.toUpperCase() === 'S') lat = -lat;
+            if (lonRef.toUpperCase() === 'W') lon = -lon;
+            if (!Number.isNaN(lat) && !Number.isNaN(lon) && (lat !== 0 || lon !== 0)) {
+              result.gps = {
+                lat: Number(lat.toFixed(6)),
+                lon: Number(lon.toFixed(6)),
+                alt: altArr.length > 0 ? Number(altArr[0].toFixed(1)) : null
+              };
+            }
+          }
+        }
+
+        return result;
+      }
+
+      // ========================================================================
+      // 3. 二進制無損注入標準獨立 APP1 (XMP GPano) 區段 (完全不重壓縮像素)
+      // ========================================================================
+      function buildStandardGPanoXmpSegment(width, height) {
+        const w = width || 7680;
+        const h = height || 3840;
+        const xml =
+`<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/">
+      <GPano:UsePanoramaViewer>True</GPano:UsePanoramaViewer>
+      <GPano:ProjectionType>equirectangular</GPano:ProjectionType>
+      <GPano:FullPanoWidthPixels>${w}</GPano:FullPanoWidthPixels>
+      <GPano:FullPanoHeightPixels>${h}</GPano:FullPanoHeightPixels>
+      <GPano:CroppedAreaImageWidthPixels>${w}</GPano:CroppedAreaImageWidthPixels>
+      <GPano:CroppedAreaImageHeightPixels>${h}</GPano:CroppedAreaImageHeightPixels>
+      <GPano:CroppedAreaLeftPixels>0</GPano:CroppedAreaLeftPixels>
+      <GPano:CroppedAreaTopPixels>0</GPano:CroppedAreaTopPixels>
+      <GPano:StitchingSoftware>Insta360 Studio / X5 Lossless Header Fixer</GPano:StitchingSoftware>
+    </rdf:Description>
+  </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>`;
+
+        const headerBytes = encodeUtf8(XMP_HEADER);
+        const xmlBytes = encodeUtf8(xml);
+        const payloadLen = headerBytes.length + xmlBytes.length;
+        const segLenField = payloadLen + 2; // 包含自身 2 bytes 長度
+
+        if (segLenField > 65535) {
+          throw new Error(t('xmpMaxErr'));
+        }
+
+        const segment = new Uint8Array(2 + 2 + payloadLen);
+        segment[0] = 0xFF;
+        segment[1] = 0xE1; // APP1 Marker
+        segment[2] = (segLenField >> 8) & 0xFF;
+        segment[3] = segLenField & 0xFF;
+        segment.set(headerBytes, 4);
+        segment.set(xmlBytes, 4 + headerBytes.length);
+
+        return segment;
+      }
+
+      function injectLosslessXmpBuffer(originalBuffer, analysis) {
+        const origBytes = new Uint8Array(originalBuffer);
+        const insertOffset = analysis.exifInsertOffset || 2;
+        const app1Segment = buildStandardGPanoXmpSegment(analysis.width, analysis.height);
+
+        const outBytes = new Uint8Array(origBytes.length + app1Segment.length);
+        outBytes.set(origBytes.subarray(0, insertOffset), 0);
+        outBytes.set(app1Segment, insertOffset);
+        outBytes.set(origBytes.subarray(insertOffset), insertOffset + app1Segment.length);
+
+        return outBytes.buffer;
+      }
+
+      function triggerDownloadBuffer(arrayBuffer, filename) {
+        const blob = new Blob([arrayBuffer], { type: 'image/jpeg' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      async function fixSingleItem(item, silent = false) {
+        if (!item || item.analysis.isCompliant) return false;
+        try {
+          const fixedBuffer = injectLosslessXmpBuffer(item.buffer, item.analysis);
+          const newAnalysis = analyzeJpegBuffer(fixedBuffer);
+
+          // 釋放舊縮圖 URL 並重建
+          if (item.thumbUrl) URL.revokeObjectURL(item.thumbUrl);
+          item.buffer = fixedBuffer;
+          item.size = fixedBuffer.byteLength;
+          item.analysis = newAnalysis;
+          item.thumbUrl = URL.createObjectURL(new Blob([fixedBuffer], { type: 'image/jpeg' }));
+
+          // 若支援 File System Access API 可寫入原檔，則直接覆寫；否則觸發無損下載
+          let savedDirect = false;
+          if (item.fileHandle && typeof item.fileHandle.createWritable === 'function') {
+            try {
+              const writable = await item.fileHandle.createWritable();
+              await writable.write(fixedBuffer);
+              await writable.close();
+              savedDirect = true;
+            } catch (writeErr) {
+              savedDirect = false;
+            }
+          }
+
+          if (!savedDirect) {
+            const fixedName = item.name.replace(/(\.jpe?g)$/i, '_360fixed$1');
+            triggerDownloadBuffer(fixedBuffer, fixedName);
+          }
+
+          if (!silent) {
+            showToast(
+              savedDirect
+                ? t('toastFixedDirect', item.name)
+                : t('toastFixedDownload', item.name),
+              'ok'
+            );
+            refreshAllUI();
+          }
+          return true;
+        } catch (err) {
+          if (!silent) {
+            showToast(t('toastFixErr', err.message), 'err');
+          }
+          return false;
+        }
+      }
+
+      async function fixAllErrorItems() {
+        const targets = state.files.filter(f => !f.analysis.isCompliant);
+        if (targets.length === 0) return;
+
+        let successCount = 0;
+        for (const item of targets) {
+          const ok = await fixSingleItem(item, true);
+          if (ok) successCount++;
+        }
+        refreshAllUI();
+        showToast(t('toastBatchDone', successCount, targets.length), 'ok');
+      }
+
+      // ========================================================================
+      // 4. 資料夾讀取與檔案載入
+      // ========================================================================
+      function formatDisplayFolderPath(rootName, relPaths) {
+        const cleanPaths = relPaths
+          .map(p => (p || '').replace(/\\/g, '/').trim())
+          .filter(Boolean);
+
+        if (cleanPaths.length === 0) {
+          return rootName || t('selectedLocalFolder');
+        }
+
+        // 取出所有檔案的目錄部分
+        const dirSet = new Set();
+        cleanPaths.forEach(p => {
+          const parts = p.split('/');
+          parts.pop(); // 移除檔名
+          if (parts.length > 0) {
+            dirSet.add(parts.join('/'));
+          }
+        });
+
+        const dirs = Array.from(dirSet);
+        if (dirs.length === 0) {
+          return rootName || t('selectedLocalFolder');
+        }
+        if (dirs.length === 1) {
+          return dirs[0];
+        }
+
+        // 找出共同父層路徑並標示包含的子目錄數
+        const splitDirs = dirs.map(d => d.split('/'));
+        const common = [];
+        for (let i = 0; i < splitDirs[0].length; i++) {
+          const seg = splitDirs[0][i];
+          if (splitDirs.every(arr => arr[i] === seg)) {
+            common.push(seg);
+          } else {
+            break;
+          }
+        }
+        const basePath = common.length > 0 ? common.join('/') : (rootName || dirs[0]);
+        return `${basePath}/ ${t('subDirsCount', dirs.length)}`;
+      }
+
+      async function handleOpenFolderClick() {
+        // 優先嘗試現代瀏覽器 File System Access API (可讀取目錄並支援直接覆寫)
+        if (typeof window.showDirectoryPicker === 'function') {
+          try {
+            const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+            state.dirHandle = dirHandle;
+
+            const loaded = [];
+            const relPaths = [];
+            let idx = 0;
+            for await (const entry of dirHandle.values()) {
+              if (entry.kind === 'file' && /\.jpe?g$/i.test(entry.name)) {
+                const file = await entry.getFile();
+                const buffer = await file.arrayBuffer();
+                const analysis = analyzeJpegBuffer(buffer);
+                const thumbUrl = URL.createObjectURL(new Blob([buffer], { type: 'image/jpeg' }));
+                const relPath = `${dirHandle.name}/${file.name}`;
+                relPaths.push(relPath);
+                loaded.push({
+                  id: `file_${Date.now()}_${idx++}`,
+                  name: file.name,
+                  relPath,
+                  size: file.size,
+                  buffer,
+                  thumbUrl,
+                  fileHandle: entry,
+                  analysis
+                });
+              }
+            }
+            const fullDisplayPath = formatDisplayFolderPath(dirHandle.name, relPaths);
+            state.currentFolderPath = fullDisplayPath;
+            dom.folderLabel.textContent = `📁 ${fullDisplayPath}`;
+            dom.folderLabel.title = t('folderPathHint', fullDisplayPath);
+
+            loaded.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+            setLoadedFiles(loaded);
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            // 若沙盒環境阻擋 showDirectoryPicker，自動降級使用 <input webkitdirectory>
+          }
+        }
+
+        dom.dirInput.value = '';
+        dom.dirInput.click();
+      }
+
+      async function handleFileInputChange(e) {
+        const fileList = Array.from(e.target.files || []).filter(f => /\.jpe?g$/i.test(f.name));
+        if (fileList.length === 0) {
+          showToast(t('toastNoJpg'), 'err');
+          return;
+        }
+
+        const relPaths = fileList.map(f => f.webkitRelativePath || f.name);
+        const firstRel = relPaths[0] || '';
+        const rootName = firstRel.includes('/') ? firstRel.split('/')[0] : t('selectedLocalFolder');
+        const fullDisplayPath = formatDisplayFolderPath(rootName, relPaths);
+        state.currentFolderPath = fullDisplayPath;
+        dom.folderLabel.textContent = `📁 ${fullDisplayPath}`;
+        dom.folderLabel.title = t('folderPathHint', fullDisplayPath);
+
+        const loaded = [];
+        for (let i = 0; i < fileList.length; i++) {
+          const f = fileList[i];
+          const buffer = await f.arrayBuffer();
+          const analysis = analyzeJpegBuffer(buffer);
+          const thumbUrl = URL.createObjectURL(new Blob([buffer], { type: 'image/jpeg' }));
+          loaded.push({
+            id: `file_${Date.now()}_${i}`,
+            name: f.name,
+            relPath: f.webkitRelativePath || f.name,
+            size: f.size,
+            buffer,
+            thumbUrl,
+            fileHandle: null,
+            analysis
+          });
+        }
+        setLoadedFiles(loaded);
+      }
+
+      // ========================================================================
+      // 5. UI 渲染與互動控制
+      // ========================================================================
+      function setLoadedFiles(files) {
+        // 釋放舊物件 URL
+        state.files.forEach(old => {
+          if (old.thumbUrl) URL.revokeObjectURL(old.thumbUrl);
+        });
+
+        state.files = files;
+        state.selectedId = files.length > 0 ? files[0].id : null;
+        refreshAllUI();
+
+        if (files.length > 0) {
+          const errCount = files.filter(f => !f.analysis.isCompliant).length;
+          showToast(t('toastLoaded', files.length, errCount), errCount > 0 ? 'err' : 'ok');
+        } else {
+          showToast(t('toastEmptyFolder'), 'err');
+        }
+      }
+
+      function getFilteredFiles() {
+        if (state.filter === 'err') return state.files.filter(f => !f.analysis.isCompliant);
+        if (state.filter === 'ok') return state.files.filter(f => f.analysis.isCompliant);
+        return state.files;
+      }
+
+      function refreshAllUI() {
+        const total = state.files.length;
+        const errCount = state.files.filter(f => !f.analysis.isCompliant).length;
+        const okCount = total - errCount;
+
+        dom.countAll.textContent = total;
+        dom.countErr.textContent = errCount;
+        dom.countOk.textContent = okCount;
+        dom.btnBatchFix.disabled = errCount === 0;
+
+        renderThumbGrid();
+        renderInspector();
+      }
+
+      function renderThumbGrid() {
+        const list = getFilteredFiles();
+        dom.thumbGrid.style.setProperty('--thumb-width', `${state.thumbWidth}px`);
+
+        if (state.files.length === 0) {
+          dom.emptyState.style.display = 'flex';
+          dom.thumbGrid.style.display = 'none';
+          return;
+        }
+
+        dom.emptyState.style.display = 'none';
+        dom.thumbGrid.style.display = 'grid';
+        dom.thumbGrid.innerHTML = '';
+
+        if (list.length === 0) {
+          const emptyFilterMsg = document.createElement('div');
+          emptyFilterMsg.style.cssText = 'grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted);';
+          emptyFilterMsg.textContent = t('emptyFilterMsg');
+          dom.thumbGrid.appendChild(emptyFilterMsg);
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        list.forEach(item => {
+          const ok = item.analysis.isCompliant;
+          const hasGps = Boolean(item.analysis.exifInfo && item.analysis.exifInfo.gps);
+
+          const card = document.createElement('div');
+          card.className = 'thumb-card' + (item.id === state.selectedId ? ' selected' : '');
+          card.dataset.id = item.id;
+
+          const dimText = (item.analysis.width && item.analysis.height)
+            ? `${item.analysis.width}×${item.analysis.height}`
+            : formatBytes(item.size);
+
+          card.innerHTML = `
+            <div class="thumb-media">
+              <img src="${item.thumbUrl}" alt="${item.name}" loading="lazy" />
+              <div class="rect-status-badge ${ok ? 'ok' : 'err'}" title="${ok ? t('badgeOkTitle') : t('badgeErrTitle')}">
+                ${ok ? 'O' : 'X'}
+              </div>
+              <div class="thumb-top-right">
+                <span class="gps-mini-badge ${hasGps ? '' : 'none'}" title="${hasGps ? t('gpsDetectedTitle') : t('noGpsTitle')}">
+                  ${hasGps ? 'GPS' : 'NO GPS'}
+                </span>
+                <button type="button" class="btn-360-icon" data-action="view360" title="${t('btn360CardTitle')}">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <ellipse cx="12" cy="12" rx="9" ry="3.5"></ellipse>
+                  </svg>
+                  <span>360°</span>
+                </button>
+              </div>
+            </div>
+            <div class="thumb-meta">
+              <div class="thumb-name" title="${item.name}">${item.name}</div>
+              <div class="thumb-sub">
+                <span>${dimText}</span>
+                <span>${formatBytes(item.size)}</span>
+              </div>
+            </div>
+          `;
+
+          card.addEventListener('click', (ev) => {
+            if (ev.target.closest('[data-action="view360"]')) {
+              ev.stopPropagation();
+              selectItem(item.id);
+              openPanoViewer(item.id);
+              return;
+            }
+            selectItem(item.id);
+          });
+
+          card.addEventListener('dblclick', () => {
+            selectItem(item.id);
+            openPanoViewer(item.id);
+          });
+
+          frag.appendChild(card);
+        });
+
+        dom.thumbGrid.appendChild(frag);
+      }
+
+      function selectItem(id) {
+        state.selectedId = id;
+        const cards = dom.thumbGrid.querySelectorAll('.thumb-card');
+        cards.forEach(c => {
+          c.classList.toggle('selected', c.dataset.id === id);
+        });
+        renderInspector();
+      }
+
+      function renderInspector() {
+        const idx = state.files.findIndex(f => f.id === state.selectedId);
+        const item = idx >= 0 ? state.files[idx] : null;
+
+        if (!item) {
+          dom.inspectorSelectedIdx.textContent = '- / -';
+          dom.inspectorEmpty.style.display = 'block';
+          dom.inspectorContent.style.display = 'none';
+          return;
+        }
+
+        dom.inspectorSelectedIdx.textContent = `${idx + 1} / ${state.files.length}`;
+        dom.inspectorEmpty.style.display = 'none';
+        dom.inspectorContent.style.display = 'flex';
+
+        const a = item.analysis;
+        dom.previewImg.src = item.thumbUrl;
+
+        if (a.width && a.height) {
+          const ratio = (a.width / a.height).toFixed(2);
+          dom.previewRatioTag.textContent = `${a.width}×${a.height} (${ratio} : 1)`;
+        } else {
+          dom.previewRatioTag.textContent = formatBytes(item.size);
+        }
+
+        // Google Maps 360 健檢結論
+        if (a.isCompliant) {
+          dom.verdictBox.className = 'verdict-box ok';
+          dom.verdictTitle.innerHTML = `
+            <span class="rect-status-badge ok" style="position:static;">O</span>
+            <span>${t('verdictOkTitle')}</span>
+          `;
+          dom.verdictDesc.textContent = t('verdictOkDesc');
+          dom.btnSingleFix.disabled = true;
+          dom.btnSingleFix.textContent = t('btnSingleFixDone');
+        } else {
+          dom.verdictBox.className = 'verdict-box err';
+          dom.verdictTitle.innerHTML = `
+            <span class="rect-status-badge err" style="position:static;">X</span>
+            <span>${t('verdictErrTitle')}</span>
+          `;
+          dom.verdictDesc.textContent = t('verdictErrDesc');
+          dom.btnSingleFix.disabled = false;
+          dom.btnSingleFix.textContent = t('btnSingleFix');
+        }
+
+        // 檔案與 EXIF / GPS 資訊
+        dom.infoName.textContent = item.name;
+        dom.infoDimSize.textContent = `${a.width || '?'} × ${a.height || '?'} px / ${formatBytes(item.size)}`;
+
+        const cam = [a.exifInfo.make, a.exifInfo.model].filter(Boolean).join(' ') || t('camFallback');
+        dom.infoCamera.textContent = cam;
+
+        if (a.exifInfo.gps) {
+          const { lat, lon, alt } = a.exifInfo.gps;
+          dom.gpsStatusPill.textContent = t('gpsKeepPill');
+          dom.gpsStatusPill.style.color = '#7aa2ff';
+          dom.infoGps.textContent = `${lat}, ${lon}` + (alt !== null ? ` (${alt}m)` : '');
+          dom.mapLinkRow.style.display = 'block';
+          dom.mapLink.href = `https://www.google.com/maps?q=${lat},${lon}`;
+        } else {
+          dom.gpsStatusPill.textContent = t('gpsNonePill');
+          dom.gpsStatusPill.style.color = '#71717a';
+          dom.infoGps.textContent = t('gpsNoneText');
+          dom.mapLinkRow.style.display = 'none';
+        }
+
+        // JPEG 標頭區段結構列表
+        dom.segmentList.innerHTML = '';
+        a.segments.forEach(seg => {
+          const row = document.createElement('div');
+          row.className = 'seg-item' + (seg.status === 'ok' ? ' highlight-ok' : seg.status === 'err' ? ' highlight-err' : '');
+          row.innerHTML = `
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:8px;" title="${seg.name}">
+              <strong>${seg.marker}</strong> ${seg.name}
+            </span>
+            <span style="color:var(--text-secondary);flex-shrink:0;">
+              ${seg.length > 0 ? `@0x${seg.offset.toString(16).toUpperCase()} (${seg.length}B)` : 'MISSING'}
+            </span>
+          `;
+          dom.segmentList.appendChild(row);
+        });
+
+        // XMP 原始碼預覽
+        dom.xmpPreviewBox.textContent = a.xmpText || t('xmpEmptyText');
+      }
+
+      function setThumbSize(px) {
+        const clamped = Math.max(110, Math.min(300, Number(px) || 185));
+        state.thumbWidth = clamped;
+        dom.thumbSizeSlider.value = clamped;
+        dom.thumbSizePx.textContent = `${clamped}px`;
+        dom.thumbGrid.style.setProperty('--thumb-width', `${clamped}px`);
+
+        dom.sizePresets.forEach(btn => {
+          btn.classList.toggle('active', Number(btn.dataset.size) === clamped);
+        });
+      }
+
+      // ========================================================================
+      // 6. 純原生 HTML5 Canvas 360° 球面等距長方投影互動檢視器
+      // ========================================================================
+      const pano = {
+        isOpen: false,
+        itemId: null,
+        img: null,
+        srcCanvas: null,
+        srcData: null,
+        srcW: 0,
+        srcH: 0,
+        yaw: 0,      // 水平角度 (弧度)
+        pitch: 0,    // 俯仰角度 (弧度)
+        fov: 75,     // 垂直視角 (度)
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+        autoRotate: false,
+        rafId: null
+      };
+
+      function openPanoViewer(itemId) {
+        const item = state.files.find(f => f.id === itemId);
+        if (!item) return;
+
+        pano.itemId = item.id;
+        pano.isOpen = true;
+        pano.yaw = 0;
+        pano.pitch = 0;
+        pano.fov = 75;
+
+        const ok = item.analysis.isCompliant;
+        dom.panoBadge.className = `rect-status-badge ${ok ? 'ok' : 'err'}`;
+        dom.panoBadge.textContent = ok ? 'O' : 'X';
+        dom.panoTitle.textContent = item.name;
+        dom.panoModal.classList.add('open');
+
+        const img = new Image();
+        img.onload = () => {
+          // 為了在純 CPU Canvas 達到 60fps 流暢互動，將採樣紋理限制在合理寬度 (最大 2048px)
+          const maxTexW = 2048;
+          const scale = img.naturalWidth > maxTexW ? maxTexW / img.naturalWidth : 1;
+          const tw = Math.max(320, Math.round(img.naturalWidth * scale));
+          const th = Math.max(160, Math.round(img.naturalHeight * scale));
+
+          const off = document.createElement('canvas');
+          off.width = tw;
+          off.height = th;
+          const octx = off.getContext('2d', { willReadFrequently: true });
+          octx.drawImage(img, 0, 0, tw, th);
+
+          pano.srcCanvas = off;
+          pano.srcW = tw;
+          pano.srcH = th;
+          pano.srcData = octx.getImageData(0, 0, tw, th).data;
+          renderPanoFrame();
+        };
+        img.src = item.thumbUrl;
+
+        if (!pano.rafId) {
+          panoLoop();
+        }
+      }
+
+      function closePanoViewer() {
+        pano.isOpen = false;
+        pano.autoRotate = false;
+        dom.btnPanoAuto.textContent = t('btnPanoAutoOff');
+        dom.panoModal.classList.remove('open');
+        if (pano.rafId) {
+          cancelAnimationFrame(pano.rafId);
+          pano.rafId = null;
+        }
+      }
+
+      function panoLoop() {
+        if (!pano.isOpen) {
+          pano.rafId = null;
+          return;
+        }
+        if (pano.autoRotate && !pano.dragging) {
+          pano.yaw += 0.0045;
+          renderPanoFrame();
+        }
+        pano.rafId = requestAnimationFrame(panoLoop);
+      }
+
+      function renderPanoFrame() {
+        if (!pano.isOpen || !pano.srcData) return;
+        const wrap = dom.panoCanvasWrap;
+        const canvas = dom.panoCanvas;
+
+        // 拖曳時降低解析度倍率以確保絲滑流暢，靜止時提高清晰度
+        const dpr = pano.dragging ? 0.55 : Math.min(window.devicePixelRatio || 1, 1.25);
+        const cw = Math.max(160, Math.floor(wrap.clientWidth * dpr));
+        const ch = Math.max(120, Math.floor(wrap.clientHeight * dpr));
+
+        if (canvas.width !== cw || canvas.height !== ch) {
+          canvas.width = cw;
+          canvas.height = ch;
+        }
+
+        const ctx = canvas.getContext('2d');
+        const outImg = ctx.createImageData(cw, ch);
+        const dst = outImg.data;
+        const src = pano.srcData;
+        const sw = pano.srcW;
+        const sh = pano.srcH;
+
+        const fovRad = (pano.fov * Math.PI) / 180;
+        const f = (ch * 0.5) / Math.tan(fovRad * 0.5);
+        const halfW = cw * 0.5;
+        const halfH = ch * 0.5;
+
+        const cosPitch = Math.cos(pano.pitch);
+        const sinPitch = Math.sin(pano.pitch);
+        const cosYaw = Math.cos(pano.yaw);
+        const sinYaw = Math.sin(pano.yaw);
+
+        const invTwoPi = 1 / (2 * Math.PI);
+        const invPi = 1 / Math.PI;
+
+        for (let py = 0; py < ch; py++) {
+          const dy = -(py - halfH);
+          for (let px = 0; px < cw; px++) {
+            const dx = px - halfW;
+            const dz = f;
+
+            // 1. 繞 X 軸俯仰旋轉 (Pitch)
+            const y1 = dy * cosPitch - dz * sinPitch;
+            const z1 = dy * sinPitch + dz * cosPitch;
+            const x1 = dx;
+
+            // 2. 繞 Y 軸水平旋轉 (Yaw)
+            const x2 = x1 * cosYaw + z1 * sinYaw;
+            const z2 = -x1 * sinYaw + z1 * cosYaw;
+            const y2 = y1;
+
+            const r = Math.hypot(x2, y2, z2);
+            const theta = Math.atan2(x2, z2); // [-PI, PI]
+            const phi = Math.asin(Math.max(-1, Math.min(1, y2 / r))); // [-PI/2, PI/2]
+
+            let u = (theta * invTwoPi + 0.5) * sw;
+            let v = (0.5 - phi * invPi) * sh;
+
+            let sx = u | 0;
+            let sy = v | 0;
+            if (sx < 0) sx += sw;
+            else if (sx >= sw) sx -= sw;
+            if (sy < 0) sy = 0;
+            else if (sy >= sh) sy = sh - 1;
+
+            const sIdx = (sy * sw + sx) << 2;
+            const dIdx = (py * cw + px) << 2;
+            dst[dIdx] = src[sIdx];
+            dst[dIdx + 1] = src[sIdx + 1];
+            dst[dIdx + 2] = src[sIdx + 2];
+            dst[dIdx + 3] = 255;
+          }
+        }
+
+        ctx.putImageData(outImg, 0, 0);
+
+        const yawDeg = Math.round(((pano.yaw * 180 / Math.PI) % 360 + 360) % 360);
+        const pitchDeg = Math.round((pano.pitch * 180) / Math.PI);
+        dom.panoHud.textContent = t('panoHud', Math.round(pano.fov), yawDeg, pitchDeg);
+      }
+
+      function stepPanoItem(delta) {
+        if (state.files.length === 0) return;
+        const curIdx = state.files.findIndex(f => f.id === pano.itemId);
+        const nextIdx = (curIdx + delta + state.files.length) % state.files.length;
+        const nextItem = state.files[nextIdx];
+        selectItem(nextItem.id);
+        openPanoViewer(nextItem.id);
+      }
+
+      // ========================================================================
+      // 7. 事件綁定與初始化
+      // ========================================================================
+      function bindEvents() {
+        dom.langBtns.forEach(btn => {
+          btn.addEventListener('click', () => setLanguage(btn.dataset.lang));
+        });
+
+        dom.btnOpenFolder.addEventListener('click', handleOpenFolderClick);
+        dom.btnEmptyOpenFolder.addEventListener('click', handleOpenFolderClick);
+        dom.dirInput.addEventListener('change', handleFileInputChange);
+
+        dom.btnBatchFix.addEventListener('click', fixAllErrorItems);
+        dom.btnSingleFix.addEventListener('click', () => {
+          const item = state.files.find(f => f.id === state.selectedId);
+          if (item) fixSingleItem(item, false);
+        });
+
+        dom.btnInspector360.addEventListener('click', () => {
+          if (state.selectedId) openPanoViewer(state.selectedId);
+        });
+
+        // 篩選切換
+        dom.filterTabs.forEach(tab => {
+          tab.addEventListener('click', () => {
+            state.filter = tab.dataset.filter;
+            dom.filterTabs.forEach(t => t.classList.toggle('active', t === tab));
+            renderThumbGrid();
+          });
+        });
+
+        // 縮圖大小切換 (大 / 中 / 小 + 滑桿)
+        dom.sizePresets.forEach(btn => {
+          btn.addEventListener('click', () => setThumbSize(btn.dataset.size));
+        });
+        dom.thumbSizeSlider.addEventListener('input', (e) => setThumbSize(e.target.value));
+
+        // 360° 全景檢視器控制
+        dom.btnPanoClose.addEventListener('click', closePanoViewer);
+        dom.btnPanoPrev.addEventListener('click', () => stepPanoItem(-1));
+        dom.btnPanoNext.addEventListener('click', () => stepPanoItem(1));
+        dom.btnPanoReset.addEventListener('click', () => {
+          pano.yaw = 0;
+          pano.pitch = 0;
+          pano.fov = 75;
+          renderPanoFrame();
+        });
+        dom.btnPanoAuto.addEventListener('click', () => {
+          pano.autoRotate = !pano.autoRotate;
+          dom.btnPanoAuto.textContent = pano.autoRotate ? t('btnPanoAutoOn') : t('btnPanoAutoOff');
+        });
+
+        // 360° 畫布滑鼠與觸控拖曳環視
+        dom.panoCanvasWrap.addEventListener('mousedown', (e) => {
+          pano.dragging = true;
+          pano.lastX = e.clientX;
+          pano.lastY = e.clientY;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!pano.isOpen || !pano.dragging) return;
+          const dx = e.clientX - pano.lastX;
+          const dy = e.clientY - pano.lastY;
+          pano.lastX = e.clientX;
+          pano.lastY = e.clientY;
+
+          const sens = (pano.fov / 75) * 0.0042;
+          pano.yaw -= dx * sens;
+          pano.pitch = Math.max(-Math.PI * 0.47, Math.min(Math.PI * 0.47, pano.pitch + dy * sens));
+          renderPanoFrame();
+        });
+
+        window.addEventListener('mouseup', () => {
+          if (pano.dragging) {
+            pano.dragging = false;
+            renderPanoFrame(); // 放開後以高畫質重繪一幀
+          }
+        });
+
+        dom.panoCanvasWrap.addEventListener('wheel', (e) => {
+          if (!pano.isOpen) return;
+          e.preventDefault();
+          pano.fov = Math.max(30, Math.min(115, pano.fov + (e.deltaY > 0 ? 5 : -5)));
+          renderPanoFrame();
+        }, { passive: false });
+
+        window.addEventListener('resize', () => {
+          if (pano.isOpen) renderPanoFrame();
+        });
+
+        // 鍵盤快速鍵 (ESC 關閉 360°、左右方向鍵切換照片)
+        window.addEventListener('keydown', (e) => {
+          if (pano.isOpen) {
+            if (e.key === 'Escape') closePanoViewer();
+            else if (e.key === 'ArrowLeft') stepPanoItem(-1);
+            else if (e.key === 'ArrowRight') stepPanoItem(1);
+            return;
+          }
+
+          if (state.files.length === 0) return;
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            const visible = getFilteredFiles();
+            if (visible.length === 0) return;
+            const cur = visible.findIndex(f => f.id === state.selectedId);
+            const next = e.key === 'ArrowRight'
+              ? (cur + 1) % visible.length
+              : (cur - 1 + visible.length) % visible.length;
+            selectItem(visible[next].id);
+          }
+        });
+      }
+
+      // 啟動初始化
+      document.addEventListener('DOMContentLoaded', () => {
+        cacheDom();
+        bindEvents();
+      });
+    })();
+  </script>
+</body>
+</html>
